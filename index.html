@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>港股收益计算器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f5f5f5;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .input-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+        input:focus {
+            outline: none;
+            border-color: #4CAF50;
+            box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.2);
+        }
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+        .top-buttons {
+            justify-content: flex-end;
+            margin-bottom: 20px;
+        }
+        .top-buttons button {
+            flex: none;
+            padding: 10px 16px;
+            font-size: 14px;
+        }
+        button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .clear-btn {
+            background-color: #f44336;
+            color: white;
+        }
+        .clear-btn:hover {
+            background-color: #d32f2f;
+        }
+        .generate-btn {
+            background-color: #4CAF50;
+            color: white;
+        }
+        .generate-btn:hover {
+            background-color: #45a049;
+        }
+        .result-container {
+            margin-bottom: 20px;
+        }
+        .result {
+            background-color: #f9f9f9;
+            border-radius: 4px;
+            border-left: 4px solid #4CAF50;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background-color: #f0f0f0;
+            cursor: pointer;
+        }
+        .result-header:hover {
+            background-color: #e0e0e0;
+        }
+        .result-header h2 {
+            margin: 0;
+            color: #333;
+            font-size: 18px;
+        }
+        .result-content {
+            padding: 20px 25px;
+        }
+        .result-item {
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 5px;
+        }
+        .result-label {
+            font-weight: bold;
+            color: #555;
+        }
+        .result-value {
+            color: #333;
+        }
+        .error {
+            color: #f44336;
+            font-size: 14px;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>港股收益计算器</h1>
+        
+        <div class="button-group top-buttons">
+            <button class="clear-btn" onclick="clearForm()">清空</button>
+            <button class="generate-btn" onclick="calculateProfit()">生成</button>
+        </div>
+        
+        <div class="input-group">
+            <label for="buyPrice">每股买入价格 (HK$)</label>
+            <input type="number" id="buyPrice" placeholder="请输入每股买入价格" min="0" step="0.01" oninput="updateTotalAmount()">
+        </div>
+        
+        <div class="input-group">
+            <label for="quantity">买入数量 (股)</label>
+            <input type="number" id="quantity" placeholder="请输入买入数量" min="1" step="1" oninput="updateTotalAmount()">
+        </div>
+        
+        <div class="input-group">
+            <label for="totalAmount">买入总价 (HK$)</label>
+            <input type="number" id="totalAmount" placeholder="请输入买入总价" min="0" step="0.01" readonly>
+        </div>
+        
+        <div class="input-group">
+            <label for="expectedProfit">预期净收益 (HK$)</label>
+            <input type="number" id="expectedProfit" placeholder="请输入预期净收益" min="0" step="0.01">
+        </div>
+        
+        <div class="input-group">
+            <label for="sellPrice">每股卖出价格 (HK$)</label>
+            <input type="number" id="sellPrice" placeholder="请输入每股卖出价格" min="0" step="0.01">
+        </div>
+        
+        <div class="result-container">
+            <div id="result" class="result" style="display: none;">
+                <div class="result-header" onclick="toggleResult()">
+                    <h2>计算结果</h2>
+                    <span id="result-toggle">▼</span>
+                </div>
+                <div id="result-content" style="display: none;">
+                    <div class="result-item">
+                        <span class="result-label">买入总价:</span>
+                        <span id="totalCost" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">卖出总价:</span>
+                        <span id="totalSales" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">毛收益:</span>
+                        <span id="grossProfit" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">净收益:</span>
+                        <span id="netProfit" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">收益率:</span>
+                        <span id="profitRate" class="result-value"></span>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="details" class="result" style="display: none;">
+                <div class="result-header" onclick="toggleDetails()">
+                    <h2>费用详情</h2>
+                    <span id="details-toggle">▼</span>
+                </div>
+                <div id="details-content" style="display: none;">
+                    <h3>买入费用</h3>
+                    <div class="result-item">
+                        <span class="result-label">印花税 (0.1%, 向上取整):</span>
+                        <span id="buyStampDuty" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">佣金 (0.03%, 最低3元):</span>
+                        <span id="buyCommission" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">平台使用费 (固定15元):</span>
+                        <span id="buyPlatformFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">交易费 (0.00565%, 最低0.01元):</span>
+                        <span id="buyTradingFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">证监会征费 (0.0027%, 最低0.01元):</span>
+                        <span id="buySFCFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">财务汇报局征费 (0.00015%):</span>
+                        <span id="buyFRCFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">交收费 (0.0042%):</span>
+                        <span id="buySettlementFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">买入总费用:</span>
+                        <span id="buyFees" class="result-value"></span>
+                    </div>
+                    
+                    <h3>卖出费用</h3>
+                    <div class="result-item">
+                        <span class="result-label">印花税 (0.1%, 向上取整):</span>
+                        <span id="sellStampDuty" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">佣金 (0.03%, 最低3元):</span>
+                        <span id="sellCommission" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">平台使用费 (固定15元):</span>
+                        <span id="sellPlatformFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">交易费 (0.00565%, 最低0.01元):</span>
+                        <span id="sellTradingFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">证监会征费 (0.0027%, 最低0.01元):</span>
+                        <span id="sellSFCFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">财务汇报局征费 (0.00015%):</span>
+                        <span id="sellFRCFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">交收费 (0.0042%):</span>
+                        <span id="sellSettlementFee" class="result-value"></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">卖出总费用:</span>
+                        <span id="sellFees" class="result-value"></span>
+                    </div>
+                    
+                    <div class="result-item">
+                        <span class="result-label">总交易费用:</span>
+                        <span id="totalFees" class="result-value"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        function updateTotalAmount() {
+            const buyPrice = parseFloat(document.getElementById('buyPrice').value) || 0;
+            const quantity = parseInt(document.getElementById('quantity').value) || 0;
+            const totalAmount = buyPrice * quantity;
+            document.getElementById('totalAmount').value = totalAmount.toFixed(2);
+        }
+        
+        function toggleResult() {
+            const content = document.getElementById('result-content');
+            const toggle = document.getElementById('result-toggle');
+            if (content.style.display === 'none') {
+                content.style.display = 'block';
+                toggle.textContent = '▲';
+            } else {
+                content.style.display = 'none';
+                toggle.textContent = '▼';
+            }
+        }
+        
+        function toggleDetails() {
+            const content = document.getElementById('details-content');
+            const toggle = document.getElementById('details-toggle');
+            if (content.style.display === 'none') {
+                content.style.display = 'block';
+                toggle.textContent = '▲';
+            } else {
+                content.style.display = 'none';
+                toggle.textContent = '▼';
+            }
+        }
+        
+        function clearForm() {
+            document.getElementById('buyPrice').value = '';
+            document.getElementById('quantity').value = '';
+            document.getElementById('totalAmount').value = '';
+            document.getElementById('expectedProfit').value = '';
+            document.getElementById('sellPrice').value = '';
+            document.getElementById('result').style.display = 'none';
+            document.getElementById('details').style.display = 'none';
+        }
+        
+        function calculateProfit() {
+            console.log('calculateProfit函数被调用');
+            const buyPrice = parseFloat(document.getElementById('buyPrice').value) || 0;
+            const quantity = parseInt(document.getElementById('quantity').value) || 0;
+            const totalAmount = parseFloat(document.getElementById('totalAmount').value) || 0;
+            const expectedProfit = parseFloat(document.getElementById('expectedProfit').value) || 0;
+            let sellPrice = parseFloat(document.getElementById('sellPrice').value) || 0;
+            console.log('输入值:', { buyPrice, quantity, totalAmount, expectedProfit, sellPrice });
+            
+            // 计算总成本
+            const totalCost = totalAmount > 0 ? totalAmount : buyPrice * quantity;
+            
+            // 如果有预期净收益，重新计算卖出价格
+            if (expectedProfit > 0) {
+                // 富途港股交易费用计算
+                // 印花税：0.1%双向收取，尾数不足一元向上取整
+                // 佣金：0.03%，最低3港元
+                // 平台使用费：15港元
+                // 交易费：0.00565%，最低0.01港元
+                // 证监会征费：0.0027%，最低0.01港元
+                // 财务汇报局交易征费：0.00015%
+                // 交收费：0.0042%
+                
+                // 计算买入费用
+                const buyStampDuty = Math.ceil(totalCost * 0.001); // 印花税 0.1%，尾数不足一元向上取整
+                const buyCommission = Math.max(3, totalCost * 0.0003); // 佣金 0.03%，最低3元
+                const buyPlatformFee = 15; // 平台使用费 15元
+                const buyTradingFee = Math.max(0.01, totalCost * 0.0000565); // 交易费 0.00565%，最低0.01元
+                const buySFCFee = Math.max(0.01, totalCost * 0.000027); // 证监会征费 0.0027%，最低0.01元
+                const buyFRCFee = totalCost * 0.0000015; // 财务汇报局交易征费 0.00015%
+                const buySettlementFee = totalCost * 0.000042; // 交收费 0.0042%
+                const buyFees = buyStampDuty + buyCommission + buyPlatformFee + buyTradingFee + buySFCFee + buyFRCFee + buySettlementFee;
+                
+                // 迭代计算卖出价格
+                let calculatedSellPrice = buyPrice * 1.05; // 初始猜测
+                let tolerance = 0.01;
+                let maxIterations = 100;
+                let iteration = 0;
+                
+                while (iteration < maxIterations) {
+                    const totalSales = calculatedSellPrice * quantity;
+                    const sellStampDuty = Math.ceil(totalSales * 0.001); // 印花税 0.1%，尾数不足一元向上取整
+                    const sellCommission = Math.max(3, totalSales * 0.0003); // 佣金 0.03%，最低3元
+                    const sellPlatformFee = 15; // 平台使用费 15元
+                    const sellTradingFee = Math.max(0.01, totalSales * 0.0000565); // 交易费 0.00565%，最低0.01元
+                    const sellSFCFee = Math.max(0.01, totalSales * 0.000027); // 证监会征费 0.0027%，最低0.01元
+                    const sellFRCFee = totalSales * 0.0000015; // 财务汇报局交易征费 0.00015%
+                    const sellSettlementFee = totalSales * 0.000042; // 交收费 0.0042%
+                    const sellFees = sellStampDuty + sellCommission + sellPlatformFee + sellTradingFee + sellSFCFee + sellFRCFee + sellSettlementFee;
+                    
+                    const netProfit = totalSales - totalCost - buyFees - sellFees;
+                    
+                    if (Math.abs(netProfit - expectedProfit) < tolerance) {
+                        break;
+                    }
+                    
+                    // 调整卖出价格
+                    const adjustment = (expectedProfit - netProfit) / quantity;
+                    calculatedSellPrice += adjustment;
+                    
+                    iteration++;
+                }
+                
+                sellPrice = calculatedSellPrice;
+                document.getElementById('sellPrice').value = sellPrice.toFixed(2);
+            }
+            
+            // 计算总销售额
+            const totalSales = sellPrice * quantity;
+            
+            // 只有当有交易金额时才计算费用
+            let buyStampDuty = 0, buyCommission = 0, buyPlatformFee = 0, buyTradingFee = 0, buySFCFee = 0, buyFRCFee = 0, buySettlementFee = 0, buyFees = 0;
+            let sellStampDuty = 0, sellCommission = 0, sellPlatformFee = 0, sellTradingFee = 0, sellSFCFee = 0, sellFRCFee = 0, sellSettlementFee = 0, sellFees = 0;
+            
+            if (totalCost > 0) {
+                // 计算买入费用
+                buyStampDuty = Math.ceil(totalCost * 0.001); // 印花税 0.1%，尾数不足一元向上取整
+                buyCommission = Math.max(3, totalCost * 0.0003); // 佣金 0.03%，最低3元
+                buyPlatformFee = 15; // 平台使用费 15元
+                buyTradingFee = Math.max(0.01, totalCost * 0.0000565); // 交易费 0.00565%，最低0.01元
+                buySFCFee = Math.max(0.01, totalCost * 0.000027); // 证监会征费 0.0027%，最低0.01元
+                buyFRCFee = totalCost * 0.0000015; // 财务汇报局交易征费 0.00015%
+                buySettlementFee = totalCost * 0.000042; // 交收费 0.0042%
+                buyFees = buyStampDuty + buyCommission + buyPlatformFee + buyTradingFee + buySFCFee + buyFRCFee + buySettlementFee;
+            }
+            
+            if (totalSales > 0) {
+                // 计算卖出费用
+                sellStampDuty = Math.ceil(totalSales * 0.001); // 印花税 0.1%，尾数不足一元向上取整
+                sellCommission = Math.max(3, totalSales * 0.0003); // 佣金 0.03%，最低3元
+                sellPlatformFee = 15; // 平台使用费 15元
+                sellTradingFee = Math.max(0.01, totalSales * 0.0000565); // 交易费 0.00565%，最低0.01元
+                sellSFCFee = Math.max(0.01, totalSales * 0.000027); // 证监会征费 0.0027%，最低0.01元
+                sellFRCFee = totalSales * 0.0000015; // 财务汇报局交易征费 0.00015%
+                sellSettlementFee = totalSales * 0.000042; // 交收费 0.0042%
+                sellFees = sellStampDuty + sellCommission + sellPlatformFee + sellTradingFee + sellSFCFee + sellFRCFee + sellSettlementFee;
+            }
+            
+            // 计算总交易费用
+            const totalFees = buyFees + sellFees;
+            
+            // 计算毛收益
+            const grossProfit = totalSales - totalCost;
+            
+            // 计算净收益（如果没有输入预期净收益，则使用实际净收益）
+            const netProfit = expectedProfit > 0 ? expectedProfit : (totalSales - totalCost - buyFees - sellFees);
+            
+            // 计算收益率
+            const profitRate = totalCost > 0 ? (netProfit / totalCost) * 100 : 0;
+            
+            // 显示结果
+            document.getElementById('totalCost').textContent = `HK$ ${totalCost.toFixed(2)}`;
+            document.getElementById('totalSales').textContent = `HK$ ${totalSales.toFixed(2)}`;
+            document.getElementById('grossProfit').textContent = `HK$ ${grossProfit.toFixed(2)}`;
+            document.getElementById('netProfit').textContent = `HK$ ${netProfit.toFixed(2)}`;
+            document.getElementById('profitRate').textContent = `${profitRate.toFixed(2)}%`;
+            
+            // 显示费用详情
+            document.getElementById('buyStampDuty').textContent = `HK$ ${buyStampDuty.toFixed(2)}`;
+            document.getElementById('buyCommission').textContent = `HK$ ${buyCommission.toFixed(2)}`;
+            document.getElementById('buyPlatformFee').textContent = `HK$ ${buyPlatformFee.toFixed(2)}`;
+            document.getElementById('buyTradingFee').textContent = `HK$ ${buyTradingFee.toFixed(2)}`;
+            document.getElementById('buySFCFee').textContent = `HK$ ${buySFCFee.toFixed(2)}`;
+            document.getElementById('buyFRCFee').textContent = `HK$ ${buyFRCFee.toFixed(2)}`;
+            document.getElementById('buySettlementFee').textContent = `HK$ ${buySettlementFee.toFixed(2)}`;
+            document.getElementById('buyFees').textContent = `HK$ ${buyFees.toFixed(2)}`;
+            
+            document.getElementById('sellStampDuty').textContent = `HK$ ${sellStampDuty.toFixed(2)}`;
+            document.getElementById('sellCommission').textContent = `HK$ ${sellCommission.toFixed(2)}`;
+            document.getElementById('sellPlatformFee').textContent = `HK$ ${sellPlatformFee.toFixed(2)}`;
+            document.getElementById('sellTradingFee').textContent = `HK$ ${sellTradingFee.toFixed(2)}`;
+            document.getElementById('sellSFCFee').textContent = `HK$ ${sellSFCFee.toFixed(2)}`;
+            document.getElementById('sellFRCFee').textContent = `HK$ ${sellFRCFee.toFixed(2)}`;
+            document.getElementById('sellSettlementFee').textContent = `HK$ ${sellSettlementFee.toFixed(2)}`;
+            document.getElementById('sellFees').textContent = `HK$ ${sellFees.toFixed(2)}`;
+            
+            document.getElementById('totalFees').textContent = `HK$ ${totalFees.toFixed(2)}`;
+            
+            console.log('准备显示结果');
+            console.log('result元素:', document.getElementById('result'));
+            console.log('details元素:', document.getElementById('details'));
+            
+            document.getElementById('result').style.display = 'block';
+            document.getElementById('details').style.display = 'block';
+            
+            // 默认展开计算结果
+            document.getElementById('result-content').style.display = 'block';
+            document.getElementById('result-toggle').textContent = '▲';
+            
+            // 默认折叠费用详情
+            document.getElementById('details-content').style.display = 'none';
+            document.getElementById('details-toggle').textContent = '▼';
+            
+            console.log('结果显示完成');
+        }
+    </script>
+</body>
+</html>
