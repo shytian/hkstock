@@ -133,6 +133,9 @@
             font-size: 14px;
             margin-top: 5px;
         }
+        input.invalid {
+            border-color: #f44336;
+        }
     </style>
 </head>
 <body>
@@ -146,27 +149,29 @@
         
         <div class="input-group">
             <label for="buyPrice">每股买入价格 (HK$)</label>
-            <input type="number" id="buyPrice" placeholder="请输入每股买入价格" min="0" step="0.01" oninput="updateTotalAmount()">
+            <input type="number" id="buyPrice" placeholder="请输入每股买入价格" min="0" step="0.01" oninput="updateTotalAmount(); validateBuyPrice()">
+            <div id="buyPriceError" class="error"></div>
         </div>
         
         <div class="input-group">
             <label for="quantity">买入数量 (股)</label>
-            <input type="number" id="quantity" placeholder="请输入买入数量" min="1" step="1" oninput="updateTotalAmount()">
+            <input type="number" id="quantity" placeholder="请输入买入数量" min="1" step="1" oninput="updateTotalAmount(); validateQuantity()">
+            <div id="quantityError" class="error"></div>
         </div>
         
         <div class="input-group">
             <label for="totalAmount">买入总价 (HK$)</label>
-            <input type="number" id="totalAmount" placeholder="请输入买入总价" min="0" step="0.01" readonly>
+            <input type="number" id="totalAmount" placeholder="自动计算" readonly>
         </div>
         
         <div class="input-group">
             <label for="expectedProfit">预期净收益 (HK$)</label>
-            <input type="number" id="expectedProfit" placeholder="请输入预期净收益" min="0" step="0.01">
+            <input type="number" id="expectedProfit" placeholder="请输入预期净收益" min="0" step="0.01" oninput="onExpectedProfitChange()">
         </div>
         
         <div class="input-group">
             <label for="sellPrice">每股卖出价格 (HK$)</label>
-            <input type="number" id="sellPrice" placeholder="请输入每股卖出价格" min="0" step="0.01">
+            <input type="number" id="sellPrice" placeholder="请输入每股卖出价格" min="0" step="0.01" oninput="onSellPriceChange()">
         </div>
         
         <div class="result-container">
@@ -283,6 +288,50 @@
     </div>
     
     <script>
+        function validateBuyPrice() {
+            const input = document.getElementById('buyPrice');
+            const buyPrice = parseFloat(input.value);
+            const errorEl = document.getElementById('buyPriceError');
+            if (isNaN(buyPrice) || buyPrice <= 0) {
+                errorEl.textContent = '请输入有效的正数';
+                input.classList.add('invalid');
+                return false;
+            }
+            errorEl.textContent = '';
+            input.classList.remove('invalid');
+            return true;
+        }
+        
+        function validateQuantity() {
+            const input = document.getElementById('quantity');
+            const value = input.value.trim();
+            const errorEl = document.getElementById('quantityError');
+            
+            if (value === '') {
+                errorEl.textContent = '请输入买入数量';
+                input.classList.add('invalid');
+                return false;
+            }
+            
+            const quantity = parseFloat(value);
+            if (isNaN(quantity) || quantity < 1 || !Number.isInteger(quantity)) {
+                errorEl.textContent = '请输入有效的正整数';
+                input.classList.add('invalid');
+                return false;
+            }
+            errorEl.textContent = '';
+            input.classList.remove('invalid');
+            return true;
+        }
+        
+        function onExpectedProfitChange() {
+            window.lastEdited = 'expectedProfit';
+        }
+        
+        function onSellPriceChange() {
+            window.lastEdited = 'sellPrice';
+        }
+        
         function updateTotalAmount() {
             const buyPrice = parseFloat(document.getElementById('buyPrice').value) || 0;
             const quantity = parseInt(document.getElementById('quantity').value) || 0;
@@ -322,56 +371,69 @@
             document.getElementById('sellPrice').value = '';
             document.getElementById('result').style.display = 'none';
             document.getElementById('details').style.display = 'none';
+            window.lastEdited = null;
         }
         
         function calculateProfit() {
             console.log('calculateProfit函数被调用');
+            
+            // 验证输入
+            if (!validateBuyPrice() || !validateQuantity()) {
+                alert('请正确填写买入价格和买入数量');
+                return;
+            }
+            
+            const expectedProfitInput = parseFloat(document.getElementById('expectedProfit').value);
+            const sellPriceInput = parseFloat(document.getElementById('sellPrice').value);
+            
+            if (isNaN(expectedProfitInput) && isNaN(sellPriceInput)) {
+                alert('请填写预期净收益或每股卖出价格，至少填写一项');
+                return;
+            }
+            
             const buyPrice = parseFloat(document.getElementById('buyPrice').value) || 0;
             const quantity = parseInt(document.getElementById('quantity').value) || 0;
             const totalAmount = parseFloat(document.getElementById('totalAmount').value) || 0;
-            const expectedProfit = parseFloat(document.getElementById('expectedProfit').value) || 0;
-            let sellPrice = parseFloat(document.getElementById('sellPrice').value) || 0;
+            const expectedProfit = isNaN(expectedProfitInput) ? 0 : expectedProfitInput;
+            let sellPrice = isNaN(sellPriceInput) ? 0 : sellPriceInput;
             console.log('输入值:', { buyPrice, quantity, totalAmount, expectedProfit, sellPrice });
             
             // 计算总成本
             const totalCost = totalAmount > 0 ? totalAmount : buyPrice * quantity;
             
-            // 如果有预期净收益，重新计算卖出价格
-            if (expectedProfit > 0) {
-                // 富途港股交易费用计算
-                // 印花税：0.1%双向收取，尾数不足一元向上取整
-                // 佣金：0.03%，最低3港元
-                // 平台使用费：15港元
-                // 交易费：0.00565%，最低0.01港元
-                // 证监会征费：0.0027%，最低0.01港元
-                // 财务汇报局交易征费：0.00015%
-                // 交收费：0.0042%
-                
-                // 计算买入费用
-                const buyStampDuty = Math.ceil(totalCost * 0.001); // 印花税 0.1%，尾数不足一元向上取整
-                const buyCommission = Math.max(3, totalCost * 0.0003); // 佣金 0.03%，最低3元
-                const buyPlatformFee = 15; // 平台使用费 15元
-                const buyTradingFee = Math.max(0.01, totalCost * 0.0000565); // 交易费 0.00565%，最低0.01元
-                const buySFCFee = Math.max(0.01, totalCost * 0.000027); // 证监会征费 0.0027%，最低0.01元
-                const buyFRCFee = totalCost * 0.0000015; // 财务汇报局交易征费 0.00015%
-                const buySettlementFee = totalCost * 0.000042; // 交收费 0.0042%
-                const buyFees = buyStampDuty + buyCommission + buyPlatformFee + buyTradingFee + buySFCFee + buyFRCFee + buySettlementFee;
-                
+            // 计算买入费用（用于后续计算）
+            let buyStampDuty = 0, buyCommission = 0, buyPlatformFee = 0, buyTradingFee = 0, buySFCFee = 0, buyFRCFee = 0, buySettlementFee = 0, buyFees = 0;
+            if (totalCost > 0) {
+                buyStampDuty = Math.ceil(totalCost * 0.001);
+                buyCommission = Math.max(3, totalCost * 0.0003);
+                buyPlatformFee = 15;
+                buyTradingFee = Math.max(0.01, totalCost * 0.0000565);
+                buySFCFee = Math.max(0.01, totalCost * 0.000027);
+                buyFRCFee = totalCost * 0.0000015;
+                buySettlementFee = totalCost * 0.000042;
+                buyFees = buyStampDuty + buyCommission + buyPlatformFee + buyTradingFee + buySFCFee + buyFRCFee + buySettlementFee;
+            }
+            
+            // 优先级：最后编辑的字段 > 预期净收益 > 每股卖出价格
+            // 根据最后编辑的字段决定计算方向
+            const useExpectedProfit = window.lastEdited === 'expectedProfit' || (expectedProfit > 0 && sellPrice === 0);
+            
+            if (useExpectedProfit && expectedProfit > 0) {
                 // 迭代计算卖出价格
-                let calculatedSellPrice = buyPrice * 1.05; // 初始猜测
+                let calculatedSellPrice = buyPrice * 1.05;
                 let tolerance = 0.01;
                 let maxIterations = 100;
                 let iteration = 0;
                 
                 while (iteration < maxIterations) {
                     const totalSales = calculatedSellPrice * quantity;
-                    const sellStampDuty = Math.ceil(totalSales * 0.001); // 印花税 0.1%，尾数不足一元向上取整
-                    const sellCommission = Math.max(3, totalSales * 0.0003); // 佣金 0.03%，最低3元
-                    const sellPlatformFee = 15; // 平台使用费 15元
-                    const sellTradingFee = Math.max(0.01, totalSales * 0.0000565); // 交易费 0.00565%，最低0.01元
-                    const sellSFCFee = Math.max(0.01, totalSales * 0.000027); // 证监会征费 0.0027%，最低0.01元
-                    const sellFRCFee = totalSales * 0.0000015; // 财务汇报局交易征费 0.00015%
-                    const sellSettlementFee = totalSales * 0.000042; // 交收费 0.0042%
+                    const sellStampDuty = Math.ceil(totalSales * 0.001);
+                    const sellCommission = Math.max(3, totalSales * 0.0003);
+                    const sellPlatformFee = 15;
+                    const sellTradingFee = Math.max(0.01, totalSales * 0.0000565);
+                    const sellSFCFee = Math.max(0.01, totalSales * 0.000027);
+                    const sellFRCFee = totalSales * 0.0000015;
+                    const sellSettlementFee = totalSales * 0.000042;
                     const sellFees = sellStampDuty + sellCommission + sellPlatformFee + sellTradingFee + sellSFCFee + sellFRCFee + sellSettlementFee;
                     
                     const netProfit = totalSales - totalCost - buyFees - sellFees;
@@ -380,7 +442,6 @@
                         break;
                     }
                     
-                    // 调整卖出价格
                     const adjustment = (expectedProfit - netProfit) / quantity;
                     calculatedSellPrice += adjustment;
                     
@@ -389,26 +450,28 @@
                 
                 sellPrice = calculatedSellPrice;
                 document.getElementById('sellPrice').value = sellPrice.toFixed(2);
+            } 
+            else if (sellPrice > 0) {
+                // 根据卖出价格计算预期净收益
+                const totalSalesCalc = sellPrice * quantity;
+                const sellStampDutyCalc = Math.ceil(totalSalesCalc * 0.001);
+                const sellCommissionCalc = Math.max(3, totalSalesCalc * 0.0003);
+                const sellPlatformFeeCalc = 15;
+                const sellTradingFeeCalc = Math.max(0.01, totalSalesCalc * 0.0000565);
+                const sellSFCFeeCalc = Math.max(0.01, totalSalesCalc * 0.000027);
+                const sellFRCFeeCalc = totalSalesCalc * 0.0000015;
+                const sellSettlementFeeCalc = totalSalesCalc * 0.000042;
+                const sellFeesCalc = sellStampDutyCalc + sellCommissionCalc + sellPlatformFeeCalc + sellTradingFeeCalc + sellSFCFeeCalc + sellFRCFeeCalc + sellSettlementFeeCalc;
+                
+                const calculatedProfit = totalSalesCalc - totalCost - buyFees - sellFeesCalc;
+                document.getElementById('expectedProfit').value = calculatedProfit.toFixed(2);
             }
             
             // 计算总销售额
             const totalSales = sellPrice * quantity;
             
-            // 只有当有交易金额时才计算费用
-            let buyStampDuty = 0, buyCommission = 0, buyPlatformFee = 0, buyTradingFee = 0, buySFCFee = 0, buyFRCFee = 0, buySettlementFee = 0, buyFees = 0;
+            // 卖出费用计算（如果没有在前面计算过）
             let sellStampDuty = 0, sellCommission = 0, sellPlatformFee = 0, sellTradingFee = 0, sellSFCFee = 0, sellFRCFee = 0, sellSettlementFee = 0, sellFees = 0;
-            
-            if (totalCost > 0) {
-                // 计算买入费用
-                buyStampDuty = Math.ceil(totalCost * 0.001); // 印花税 0.1%，尾数不足一元向上取整
-                buyCommission = Math.max(3, totalCost * 0.0003); // 佣金 0.03%，最低3元
-                buyPlatformFee = 15; // 平台使用费 15元
-                buyTradingFee = Math.max(0.01, totalCost * 0.0000565); // 交易费 0.00565%，最低0.01元
-                buySFCFee = Math.max(0.01, totalCost * 0.000027); // 证监会征费 0.0027%，最低0.01元
-                buyFRCFee = totalCost * 0.0000015; // 财务汇报局交易征费 0.00015%
-                buySettlementFee = totalCost * 0.000042; // 交收费 0.0042%
-                buyFees = buyStampDuty + buyCommission + buyPlatformFee + buyTradingFee + buySFCFee + buyFRCFee + buySettlementFee;
-            }
             
             if (totalSales > 0) {
                 // 计算卖出费用
